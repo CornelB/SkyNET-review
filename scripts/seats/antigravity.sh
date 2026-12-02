@@ -21,10 +21,9 @@
 #   - No `--mode plan`: plan mode stops and waits for a Proceed click, so the
 #     seat writes a plan file and never reviews.
 #
-# MODEL. Highest-ranked slug from `agy models`: argon first (high, then
-# medium; low is never used), then the flash family (newest version, high
-# effort), pro only as the fallback floor. Argon is not on every plan. Effort
-# is baked into the slug. Candidates are tried in order because a listed model
+# MODEL. From `agy models`: carbon at high effort first, then neon at xhigh
+# effort, newest version first within each family. Carbon is not on every
+# plan. Effort is baked into the slug. Candidates are tried in order because a listed model
 # can still be unavailable to the account; each such failure is immediate. The
 # slug that last produced a valid report is cached in
 # $XDG_CACHE_HOME/review-board/agy-model together with the candidate list it
@@ -34,27 +33,26 @@ set -u
 SEAT=antigravity
 
 AGY_SETTINGS="$(cd "$(dirname "$0")" && pwd)/agy-settings.json"
-AGY_FALLBACK="gemini-4-argon-high gemini-4-argon-medium gemini-3.8-flash-high gemini-3.1-pro-high"
+AGY_FALLBACK="gemini-4-carbon-high gemini-4-neon-xhigh"
 AGY_MODEL_ERR='invalid model selection|not recognized as a known model|not supported in the selected location|required the "command" permission'
 AGY_MODEL_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/review-board/agy-model"
 AGY_NOSHELL="HARD CONSTRAINT: you have NO shell access. Every shell command is denied. Read the diff file and every source file ONLY with your native file-reading tool, and ONLY by the absolute paths given in this prompt: a relative path does not resolve without a shell. If you cannot read a file, say so; reporting a value you did not read is a failed review."
 NL='
 '
 
-# Ordered model candidates: argon (high, medium) before flash before pro,
-# newer first, higher effort first.
+# Ordered model candidates: carbon-high before neon-xhigh, newer first.
 agy_candidates() {
   command -v perl >/dev/null 2>&1 || return 0
   agy models 2>/dev/null | perl -ne '
-    BEGIN { @m = (); %rank = (high => 0, medium => 1, low => 2); %tier = (argon => 0, flash => 1, pro => 2) }
-    next unless /^(gemini-([0-9]+(?:\.[0-9]+)?)-(argon|pro|flash)-(high|medium|low))\b/;
-    my ($slug, $ver, $tier, $eff) = ($1, $2, $3, $4);
-    next if $tier eq "argon" && $eff eq "low";
+    BEGIN { @m = (); %tier = (carbon => 0, neon => 1) }
+    next unless /^(gemini-([0-9]+(?:\.[0-9]+)?)-(carbon-high|neon-xhigh))\b/;
+    my ($slug, $ver, $tier) = ($1, $2, $3);
+    $tier =~ s/-.*//;
     my @p = split /\./, $ver;
-    push @m, [ $tier{$tier}, -($p[0] * 1000 + ($p[1] // 0)), $rank{$eff}, $slug ];
+    push @m, [ $tier{$tier}, -($p[0] * 1000 + ($p[1] // 0)), $slug ];
     END {
-      @m = sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] || $a->[2] <=> $b->[2] } @m;
-      print join(" ", map { $_->[3] } @m);
+      @m = sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] } @m;
+      print join(" ", map { $_->[2] } @m);
     }
   ' 2>/dev/null
 }
@@ -66,7 +64,7 @@ seat_gate() {
 
 seat_describe() {
   used=$(cat "${OUT%.md}.model" 2>/dev/null)
-  echo "${used:-best argon or flash slug}, --sandbox, read_file only (agy-settings.json)"
+  echo "${used:-best carbon or neon slug}, --sandbox, read_file only (agy-settings.json)"
 }
 
 # Walk the candidates past model-selection errors. Each attempt overwrites the
