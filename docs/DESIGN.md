@@ -63,7 +63,7 @@ All seats are harnesses that read the tree in the worktree under their read-only
 
 Uniform seat contract, one script per seat under `scripts/seats/<seat>.sh`: `-w <worktree> -p <prompt-file> -o <report-file> -t <seconds>`; report on the file; stdout one `seat|status|detail` line (`ok`, `skipped|<reason>`, `timeout|<bytes>`, `did-not-report|<reason>`); every CLI flag lives in the script. The launcher validates each report (non-empty, verdict on line 1, no rejected-invocation text) before counting it.
 
-Wall-clock cap per process from changed lines: 600 s to 2000, 1200 s to 6000, 1800 s beyond. A timeout with nonzero bytes gets one retry at a raised cap; at most one retry per seat.
+Wall-clock cap per process from changed lines: 1200 s to 6000, 1800 s beyond. A timeout with nonzero bytes gets one retry at a raised cap; at most one retry per seat.
 
 ## Synthesis
 

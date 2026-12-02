@@ -34,8 +34,7 @@ rc_changed_lines() { # $1=diff file
 
 # Wall-clock cap per seat process, from changed lines.
 rc_cap_for_lines() { # $1=changed lines
-  if [ "$1" -le 2000 ]; then echo 600
-  elif [ "$1" -le 6000 ]; then echo 1200
+  if [ "$1" -le 6000 ]; then echo 1200
   else echo 1800
   fi
 }

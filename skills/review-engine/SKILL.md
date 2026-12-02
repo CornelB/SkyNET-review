@@ -75,7 +75,7 @@ All seats are harnesses that read the tree in the worktree under their read-only
 
 Seat contract: `<seat>.sh -w <worktree> -p <prompt-file> -o <report-file> -t <seconds>`; report on the file, log beside it; stdout one `seat|status|detail` line: `ok`, `skipped|<reason>`, `timeout|<bytes>`, `did-not-report|<reason>`. `<seat>.sh -c` is discovery only.
 
-Launcher rules: all seats start at once except `codex-oss`, whose four lenses run one at a time. Cap per process: 600 s up to 2000 changed lines, 1200 s up to 6000, 1800 s beyond. A timeout with nonzero bytes gets one retry at twice the cap, at most one retry per seat. Zero bytes is not proof of a dead seat (claude and agy buffer until they finish): read the log. Each report is validated (non-empty, verdict on line 1, no rejected-invocation or permission-denial text) before it counts. Zero available seats aborts before anything runs. A seat that dies mid-run does not stop the rest; the report header names it and why.
+Launcher rules: all seats start at once except `codex-oss`, whose four lenses run one at a time. Cap per process: 1200 s up to 6000 changed lines, 1800 s beyond. A timeout with nonzero bytes gets one retry at one and a half times the cap (1800 s, or 2700 s), at most one retry per seat. Zero bytes is not proof of a dead seat (claude and agy buffer until they finish): read the log. Each report is validated (non-empty, verdict on line 1, no rejected-invocation or permission-denial text) before it counts. Zero available seats aborts before anything runs. A seat that dies mid-run does not stop the rest; the report header names it and why.
 
 ### agy permissions
 

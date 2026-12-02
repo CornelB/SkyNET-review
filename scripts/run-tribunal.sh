@@ -42,9 +42,9 @@
 #   reports/<lens>.<seat>.md    report      reports/<lens>.<seat>.log  log
 #   reports/<lens>.<seat>.status  final line: <lens>|<seat>|<status>|<detail>
 #   All seats start at once except codex-oss, whose four lenses run one at
-#   a time. Cap per process from changed lines: 600 s up to 2000, 1200 s up
-#   to 6000, 1800 s beyond. A timeout with nonzero bytes gets one retry at
-#   twice the cap; at most one retry per seat. Each report is validated
+#   a time. Cap per process from changed lines: 1200 s up to 6000, 1800 s
+#   beyond. A timeout with nonzero bytes gets one retry at one and a half
+#   times the cap (1800 s, or 2700 s); at most one retry per seat. Each report is validated
 #   (non-empty, verdict on line 1, no rejected-invocation text) before it
 #   counts: status ok, or did-not-report with the reason.
 #
@@ -200,7 +200,7 @@ run_cell() { # $1=seat $2=lens
   detail=$(printf '%s' "$line" | cut -d'|' -f3-)
   if [ "$status" = timeout ] && [ "${detail:-0}" -gt 0 ] 2>/dev/null \
      && mkdir "$RUN_DIR/reports/.retry-$seat" 2>/dev/null; then
-    raised=$((CAP * 2))
+    raised=$((CAP * 3 / 2))
     echo "== retry at ${raised}s after timeout with ${detail} bytes ==" >>"$RUN_DIR/reports/$lens.$seat.retry.log"
     line=$(bash "$SEATS_DIR/$seat.sh" -w "$WORKTREE" -p "$RUN_DIR/prompts/$lens.md" -o "$out" -t "$raised" 2>>"$log")
     status=$(printf '%s' "$line" | cut -d'|' -f2)

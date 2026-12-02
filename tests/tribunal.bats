@@ -189,14 +189,14 @@ EOF
   [ "$(head -n 4 "$FAKE_LOG" | grep -c 'start cloud')" -eq 4 ]
 }
 
-@test "a timeout with bytes gets one retry at twice the cap, once per seat" {
+@test "a timeout with bytes gets one retry at one and a half times the cap, once per seat" {
   fake_codex
   d=$(prepared_run)
-  FAKE_MODE=sleep RC_CAP_SECONDS=1 run tribunal run -s codex "$d"
+  FAKE_MODE=sleep RC_CAP_SECONDS=2 run tribunal run -s codex "$d"
   [ "$status" -eq 0 ]
-  [ "$(cat "$d"/reports/*.codex.status | grep -c '2s cap hit after a retry, [0-9]* bytes of report and log$')" -eq 1 ]
+  [ "$(cat "$d"/reports/*.codex.status | grep -c '3s cap hit after a retry, [0-9]* bytes of report and log$')" -eq 1 ]
   [ "$(cat "$d"/reports/*.codex.status | grep -c '|codex|timeout|')" -eq 4 ]
-  grep -q '"cap":1' "$d/status.json"
+  grep -q '"cap":2' "$d/status.json"
 }
 
 @test "a turned-off codex seat reads no usage and prints no codex model" {

@@ -36,7 +36,7 @@ Harnesses only, each in its own read-only or plan sandbox, with no approval bypa
 | `cursor-cli` | `cursor-agent` on PATH |
 | `codex-oss` | `codex` and `ollama` on PATH and `OLLAMA_REVIEWER_MODEL` set, `OLLAMA_SELECTOR` (when set) does not refuse, and the diff fits the model's context; its four runs go one at a time |
 
-Wall-clock cap per process: 600 s up to 2000 changed lines, 1200 s up to 6000, 1800 s beyond. A timeout that was still producing output gets one retry at twice the cap, once per seat.
+Wall-clock cap per process: 1200 s up to 6000 changed lines, 1800 s beyond. A timeout that was still producing output gets one retry at one and a half times the cap (1800 s, or 2700 s), once per seat.
 
 ## Install (local)
 
