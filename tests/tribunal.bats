@@ -199,6 +199,20 @@ EOF
   grep -q '"cap":2' "$d/status.json"
 }
 
+@test "grok: a timeout counts the message stream, so it gets the retry" {
+  cat >"$FAKEBIN/grok" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *"Reply with the single word OK."*) echo OK; exit 0 ;; esac
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"reading"}]}}'
+sleep 30
+EOF
+  chmod +x "$FAKEBIN/grok"
+  d=$(prepared_run)
+  RC_CAP_SECONDS=2 run tribunal run -s grok "$d"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d"/reports/*.grok.status | grep -c '3s cap hit after a retry, [1-9][0-9]* bytes of report and log$')" -eq 1 ]
+}
+
 @test "a turned-off codex seat reads no usage and prints no codex model" {
   fake_codex; fake_plain agy
   d=$(prepared_run)

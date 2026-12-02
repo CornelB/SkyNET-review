@@ -107,12 +107,14 @@ seat_describe() {
   echo "default model, xhigh, read-only sandbox${GROK_MASK_DIRS:+; masked $GROK_MASK_DIRS via unshare, see grok-preflight.log}"
 }
 
+seat_stream() { echo "${OUT%.md}.stream.jsonl"; }
+
 seat_invoke() {
   # Plain and json output both join the text of every turn without a
   # separator, so the progress lines between tool calls glue onto the
   # verdict line. The result event of the message stream carries only the
   # final message.
-  raw="${OUT%.md}.stream.jsonl"
+  raw=$(seat_stream)
   grok_exec --sandbox read-only --effort xhigh --output-format streaming-messages-json \
     -p "$PROMPT" >"$raw" 2>"$LOG" || return $?
   jq -rnR '[ inputs | fromjson? | select(type == "object" and .type == "result") | .result // empty ]

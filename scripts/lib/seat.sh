@@ -8,6 +8,8 @@
 #                  worktree, report to $OUT, stderr and noise to $LOG.
 #   seat_failure   optional: echoes the reason of a failed seat_invoke, or
 #                  nothing for the default "exit <code>".
+#   seat_stream    optional: echoes the file the CLI streams its progress to
+#                  when that is neither $OUT nor $LOG; a timeout counts it.
 #
 # CONTRACT
 #   <seat>.sh -w <worktree> -p <prompt-file> -o <report-file> -t <seconds>
@@ -15,7 +17,7 @@
 #     stdout: exactly one line, <seat>|<status>|<detail>
 #       ok|<model, sandbox>        the CLI exited 0 (the launcher validates)
 #       skipped|<reason>           gate failed, nothing ran
-#       timeout|<bytes>            cap hit; bytes = report + log so far
+#       timeout|<bytes>            cap hit; bytes = report + log (+ stream) so far
 #       did-not-report|<reason>    the CLI failed
 #     Exit 0 whenever a status line was printed; 2 on a bad invocation.
 #   <seat>.sh -c
@@ -78,7 +80,9 @@ seat_main() {
   rc_run_capped "$CAP" seat_invoke </dev/null
   rc=$?
   if [ "$rc" -eq 124 ]; then
-    echo "$SEAT|timeout|$(( $(rc_bytes "$OUT") + $(rc_bytes "$LOG") ))"
+    bytes=$(( $(rc_bytes "$OUT") + $(rc_bytes "$LOG") ))
+    if declare -F seat_stream >/dev/null; then bytes=$(( bytes + $(rc_bytes "$(seat_stream)") )); fi
+    echo "$SEAT|timeout|$bytes"
   elif [ "$rc" -eq 0 ]; then
     echo "$SEAT|ok|$(seat_describe)"
   else
