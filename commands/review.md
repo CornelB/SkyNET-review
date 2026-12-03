@@ -79,7 +79,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-tribunal.sh wait <run_dir>
 
 Tell the operator in one line that the tribunal runs in the background, its run id, and that `/review-board:result <id>` shows progress. End your turn. When the notification arrives, continue with step 5.
 
-The wait output has `state|<state>` and one `<lens>|<seat>|<status>|<detail>` line per process. Only `ok` reports feed synthesis; never synthesize from an empty or invalid report. Every seat that ended `timeout`, `did-not-report` or `skipped` goes in the header with its reason. Seats skipped before the run (for example `codex-oss` on a diff over 250 changed lines) are not in the wait output: read them from `skipped` in `<run_dir>/status.json` and put them in the header too. The lens subagents do not run in tribunal mode.
+The wait output has `state|<state>` and one `<lens>|<seat>|<status>|<detail>` line per process. Only `ok` reports feed synthesis; never synthesize from an empty or invalid report. Every seat that ended `timeout`, `did-not-report` or `skipped` goes in the header with its reason. Seats skipped before the run (for example `codex-oss` on a diff too large for its context window) are not in the wait output: read them from `skipped` in `<run_dir>/status.json` and put them in the header too. The lens subagents do not run in tribunal mode.
 
 ## 5. Synthesize
 

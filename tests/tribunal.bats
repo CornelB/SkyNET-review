@@ -297,31 +297,59 @@ EOF
   ! grep -q 'end oss' "$FAKE_LOG"
 }
 
-# A diff of one new file with $1 added lines.
-diff_of_lines() { # $1=lines $2=diff file
-  { printf 'diff --git a/n.txt b/n.txt\nnew file mode 100644\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,%s @@\n' "$1"
-    i=0; while [ "$i" -lt "$1" ]; do echo "+l$i"; i=$((i + 1)); done; } >"$2"
-}
-
-@test "codex-oss is skipped when the diff has more than 250 changed lines" {
+@test "codex-oss is skipped when 8 x the diff exceeds OLLAMA_REVIEWER_MAX_TOKENS" {
   fake_codex; fake_ollama_show
   d=$(prepared_run)
-  diff_of_lines 251 "$d/diff.patch"
-  OLLAMA_REVIEWER_MODEL=m run tribunal run -s codex-oss "$d"
+  bytes=$(wc -c <"$d/diff.patch" | tr -cd '0-9')
+  tokens=$(( (bytes + 3) / 4 ))
+  OLLAMA_REVIEWER_MODEL=m OLLAMA_REVIEWER_MAX_TOKENS=$((tokens * 8 - 1)) run tribunal run -s codex-oss "$d"
   [ "$status" -eq 3 ]
-  [[ "$output" == *"codex-oss|diff has 251 changed lines, over the 250 codex-oss reviews"* ]]
+  [[ "$output" == *"codex-oss|diff ~$tokens tokens needs ~$((tokens * 8)) of context (8 x), over the $((tokens * 8 - 1)) codex-oss gets"* ]]
   [ ! -s "$FAKE_LOG" ]
-  diff_of_lines 250 "$d/diff.patch"
-  OLLAMA_REVIEWER_MODEL=m run tribunal run -s codex-oss "$d"
+  OLLAMA_REVIEWER_MODEL=m OLLAMA_REVIEWER_MAX_TOKENS=$((tokens * 8)) run tribunal run -s codex-oss "$d"
   [ "$status" -eq 0 ]
   [ "$(grep -c 'start oss' "$FAKE_LOG")" -eq 4 ]
 }
 
-@test "codex-oss shares one budget of 1.5 x the cap across its lenses, no retry" {
+@test "OLLAMA_REVIEWER_MAX_TOKENS caps the window codex gets, never raises it" {
+  fake_codex; fake_ollama_show
+  d=$(prepared_run)
+  OLLAMA_REVIEWER_MODEL=m FAKE_NUM_CTX=131072 OLLAMA_REVIEWER_MAX_TOKENS=65536 run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^model_context_window=65536$' "$FAKE_LOG.config")" -eq 4 ]
+  [ "$(grep -c '^model_auto_compact_token_limit=49152$' "$FAKE_LOG.config")" -eq 4 ]
+  : >"$FAKE_LOG.config"
+  OLLAMA_REVIEWER_MODEL=m FAKE_NUM_CTX=32768 OLLAMA_REVIEWER_MAX_TOKENS=65536 run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^model_context_window=32768$' "$FAKE_LOG.config")" -eq 4 ]
+}
+
+@test "codex-oss is skipped when a max variable is not a positive integer" {
+  fake_codex; fake_ollama_show
+  d=$(prepared_run)
+  OLLAMA_REVIEWER_MODEL=m OLLAMA_REVIEWER_MAX_TOKENS=8k run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"codex-oss|OLLAMA_REVIEWER_MAX_TOKENS is not a positive integer"* ]]
+  OLLAMA_REVIEWER_MODEL=m OLLAMA_REVIEWER_MAX_SECONDS=0 run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"codex-oss|OLLAMA_REVIEWER_MAX_SECONDS is not a positive integer"* ]]
+  [ ! -s "$FAKE_LOG" ]
+}
+
+@test "codex-oss without OLLAMA_REVIEWER_MAX_SECONDS gives each lens the cap and the retry rule" {
+  fake_codex; fake_ollama_show
+  d=$(prepared_run)
+  OLLAMA_REVIEWER_MODEL=m FAKE_MODE=sleep RC_CAP_SECONDS=2 run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d"/reports/*.codex-oss.status | grep -c '3s cap hit after a retry, [0-9]* bytes of report and log$')" -eq 1 ]
+  [ "$(cat "$d"/reports/*.codex-oss.status | grep -c '|codex-oss|timeout|2s cap hit, ')" -eq 3 ]
+}
+
+@test "codex-oss shares OLLAMA_REVIEWER_MAX_SECONDS across its lenses, no retry" {
   fake_codex; fake_ollama_show
   d=$(prepared_run)
   t0=$(date +%s)
-  OLLAMA_REVIEWER_MODEL=m FAKE_MODE=sleep RC_CAP_SECONDS=8 run tribunal run -s codex-oss "$d"
+  OLLAMA_REVIEWER_MODEL=m OLLAMA_REVIEWER_MAX_SECONDS=12 FAKE_MODE=sleep RC_CAP_SECONDS=8 run tribunal run -s codex-oss "$d"
   [ "$status" -eq 0 ]
   # Budget 12 s: the first lens gets 12 / 4 = 3 s; the lane ends near 12 s, not 4 x 8 s.
   grep -q '|codex-oss|timeout|3s cap hit, [0-9]* bytes of report and log$' "$d/reports/simplicity.codex-oss.status"

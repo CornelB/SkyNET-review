@@ -44,9 +44,10 @@
 #   All seats start at once except codex-oss, whose four lenses run one at
 #   a time. Cap per process from changed lines: 1200 s up to 6000, 1800 s
 #   beyond. A timeout with nonzero bytes gets one retry at one and a half
-#   times the cap (1800 s, or 2700 s); at most one retry per seat. codex-oss
-#   instead shares one budget of 1.5 x the cap (1800 s) across its four
-#   lenses: each gets the time left divided by the lenses left, no retry.
+#   times the cap (1800 s, or 2700 s); at most one retry per seat. With
+#   OLLAMA_REVIEWER_MAX_SECONDS set, codex-oss instead shares that budget
+#   across its four lenses: each gets the time left divided by the lenses
+#   left, no retry.
 #   Each report is validated
 #   (non-empty, verdict on line 1, no rejected-invocation text) before it
 #   counts: status ok, or did-not-report with the reason.
@@ -223,13 +224,21 @@ run_cell() { # $1=seat $2=lens $3=cap $4=retry|no-retry
   echo "$lens|$seat|$final" >"$RUN_DIR/reports/$lens.$seat.status"
 }
 
-# codex-oss: one local model, four lenses in sequence inside one lane budget
-# of 1.5 x CAP (1800 s), so a slow model cannot hold the run for four full
-# caps. Each lens gets the time left shared by the lenses left (at least 1 s);
-# time a lens does not use rolls forward. No retry: it would only take time
-# from the later lenses.
+# codex-oss: one local model, four lenses in sequence. Unset
+# OLLAMA_REVIEWER_MAX_SECONDS: each lens gets the cap and the retry rule.
+# Set (the seat gate checked it is a positive integer): the lane ends within
+# that many seconds. Each lens gets the time left shared by the lenses left
+# (at least 1 s); time a lens does not use rolls forward. No retry: it would
+# only take time from the later lenses.
 run_serial() { # $1=seat
-  deadline=$(( $(date +%s) + CAP * 3 / 2 ))
+  if [ -z "${OLLAMA_REVIEWER_MAX_SECONDS:-}" ]; then
+    for lens in $RC_LENSES; do
+      [ -f "$RUN_DIR/.cancelled" ] && return
+      run_cell "$1" "$lens" "$CAP" retry
+    done
+    return
+  fi
+  deadline=$(( $(date +%s) + OLLAMA_REVIEWER_MAX_SECONDS ))
   n=0; for lens in $RC_LENSES; do n=$((n + 1)); done
   for lens in $RC_LENSES; do
     [ -f "$RUN_DIR/.cancelled" ] && return

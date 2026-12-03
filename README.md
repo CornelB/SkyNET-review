@@ -34,9 +34,9 @@ Harnesses only, each in its own read-only or plan sandbox, with no approval bypa
 | `claude-cli` | `claude` on PATH and logged in. Fable medium; Opus xhigh when the weekly Fable usage is above 80% |
 | `kimi-cli` | `kimi` and `jq` on PATH |
 | `cursor-cli` | `cursor-agent` on PATH |
-| `codex-oss` | `codex` and `ollama` on PATH and `OLLAMA_REVIEWER_MODEL` set, `OLLAMA_SELECTOR` (when set) does not refuse, the diff has at most 250 changed lines and fits the model's context; its four runs go one at a time |
+| `codex-oss` | `codex` and `ollama` on PATH and `OLLAMA_REVIEWER_MODEL` set, `OLLAMA_SELECTOR` (when set) does not refuse, the diff fits the model's context (with `OLLAMA_REVIEWER_MAX_TOKENS` set: 8 times the diff fits that window); its four runs go one at a time |
 
-Wall-clock cap per process: 1200 s up to 6000 changed lines, 1800 s beyond. A timeout that was still producing output gets one retry at one and a half times the cap (1800 s, or 2700 s), once per seat. `codex-oss` instead shares one budget of one and a half times the cap (1800 s) across its four runs, each getting the time left divided by the runs left, with no retry.
+Wall-clock cap per process: 1200 s up to 6000 changed lines, 1800 s beyond. A timeout that was still producing output gets one retry at one and a half times the cap (1800 s, or 2700 s), once per seat. `codex-oss` follows the same rule, unless `OLLAMA_REVIEWER_MAX_SECONDS` is set: then its four runs share that budget, each getting the time left divided by the runs left, with no retry.
 
 ## Install (local)
 
@@ -82,6 +82,8 @@ The same run also opens a `Review` side pane when it starts: the run's line, the
 | Variable | Effect |
 |----------|--------|
 | `OLLAMA_REVIEWER_MODEL` | Enables the `codex-oss` seat with this local ollama model. |
+| `OLLAMA_REVIEWER_MAX_SECONDS` | Optional. Total seconds for the four `codex-oss` runs, shared as the time left divided by the runs left, with no retry. Unset: each run gets the cap and the retry rule. |
+| `OLLAMA_REVIEWER_MAX_TOKENS` | Optional. The context window codex is told for the `codex-oss` model, capped at what ollama serves (codex cannot raise ollama's `num_ctx`; set that on the model). `codex-oss` is skipped when 8 times the diff (about 4 bytes per token) exceeds the window: a lens fills that much with the prompt, the files it reads and tool output. Unset: the served context, and the seat is skipped only when the diff alone exceeds it. |
 | `OLLAMA_SELECTOR` | Optional. The absolute path of an executable that names the Ollama server for the `codex-oss` seat: called as `<selector> review <model>` (10 s at most) for discovery and for each lens; prints `host:port` to run there, nothing for the default server, or exits non-zero to skip the seat with its last stderr line as the reason. It must not load, unload or pull models. Shared with skynet delegate (role `coding`); the full contract is in the SkyNET-agents spec `docs/specs/2026-11-20-ollama-selector.md`. |
 | `REVIEW_BOARD_DISABLED_SEATS` | Seats turned off on this machine, separated by commas or spaces (e.g. `grok`). They show as disabled and never run. `codex` and `codex-oss` are separate names. Set it as an environment variable, e.g. in the `env` block of `~/.claude/settings.json` (new sessions only). |
 | `CURSOR_CLI_MODEL`, `KIMI_CLI_MODEL` | Model for those seats; unset uses the CLI's default. |

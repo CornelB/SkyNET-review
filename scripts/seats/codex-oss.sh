@@ -3,12 +3,13 @@
 # Contract: lib/seat.sh. Gate: codex AND ollama on PATH AND
 # OLLAMA_REVIEWER_MODEL set AND OLLAMA_SELECTOR (when set) names a server
 # that serves the model AND, when the launcher names the run's diff in
-# RC_DIFF_FILE, the diff has at most OSS_MAX_LINES changed lines and fits the
-# model's context. The launcher runs this seat's four lenses one at a time
-# (a local model serves one request well, four badly) inside one time budget.
+# RC_DIFF_FILE, the diff fits the model's context or, when
+# OLLAMA_REVIEWER_MAX_TOKENS is set, 8 x the diff fits that window. The
+# launcher runs this seat's four lenses one at a time (a local model serves
+# one request well, four badly), inside OLLAMA_REVIEWER_MAX_SECONDS when set.
 set -u
 SEAT=codex-oss
-OSS_MAX_LINES=250
+OSS_CONTEXT_PER_DIFF=8
 
 # The context ollama serves the model with: its num_ctx parameter, else
 # OLLAMA_CONTEXT_LENGTH, else $1 (default 4096, ollama's smallest default);
@@ -21,6 +22,16 @@ ollama_ctx() {
   ctx=${ctx:-${OLLAMA_CONTEXT_LENGTH:-${1-4096}}}
   case "$ctx" in *[!0-9]*|"") return 0;; esac
   case "$max" in *[!0-9]*|"") ;; *) [ "$ctx" -gt "$max" ] && ctx=$max ;; esac
+  echo "$ctx"
+}
+
+# The context codex gets: ollama_ctx (same $1), capped at
+# OLLAMA_REVIEWER_MAX_TOKENS when set. The cap only tells codex; ollama keeps
+# its own num_ctx, since codex's OpenAI-compatible requests carry none.
+oss_window() {
+  ctx=$(ollama_ctx "$@")
+  max_tokens=${OLLAMA_REVIEWER_MAX_TOKENS:-}
+  if [ -n "$max_tokens" ] && { [ -z "$ctx" ] || [ "$ctx" -gt "$max_tokens" ]; }; then ctx=$max_tokens; fi
   echo "$ctx"
 }
 
@@ -77,17 +88,26 @@ seat_gate() {
   command -v codex >/dev/null 2>&1 || { GATE_REASON="codex not on PATH"; return 1; }
   command -v ollama >/dev/null 2>&1 || { GATE_REASON="ollama not on PATH"; return 1; }
   [ -n "${OLLAMA_REVIEWER_MODEL:-}" ] || { GATE_REASON="OLLAMA_REVIEWER_MODEL not set"; return 1; }
+  # Operator limits for the local model; unset means no limit.
+  case "${OLLAMA_REVIEWER_MAX_SECONDS:-1}" in *[!0-9]*|0*)
+    GATE_REASON="OLLAMA_REVIEWER_MAX_SECONDS is not a positive integer"; return 1 ;; esac
+  case "${OLLAMA_REVIEWER_MAX_TOKENS:-1}" in *[!0-9]*|0*)
+    GATE_REASON="OLLAMA_REVIEWER_MAX_TOKENS is not a positive integer"; return 1 ;; esac
   ollama_select || return 1
   [ -f "${RC_DIFF_FILE:-}" ] || return 0
-  # Time, not context: past 250 changed lines a local model does not finish
-  # four lenses inside the launcher's 1800 s lane budget (measured: 253 lines
-  # took 330-410 s per lens; 1047 lines gave one report in 77 minutes).
-  lines=$(rc_changed_lines "$RC_DIFF_FILE")
-  [ "$lines" -le "$OSS_MAX_LINES" ] \
-    || { GATE_REASON="diff has $lines changed lines, over the $OSS_MAX_LINES codex-oss reviews"; return 1; }
-  ctx=$(ollama_ctx); [ -n "$ctx" ] || return 0
   # About 4 bytes per token.
   tokens=$(( ($(rc_bytes "$RC_DIFF_FILE") + 3) / 4 ))
+  if [ -n "${OLLAMA_REVIEWER_MAX_TOKENS:-}" ]; then
+    # A lens fills about OSS_CONTEXT_PER_DIFF tokens of context per diff token
+    # (prompt, the files it reads, tool output); past the window it compacts
+    # or runs out of time, so the seat is skipped before four slow passes.
+    window=$(oss_window)
+    need=$(( tokens * OSS_CONTEXT_PER_DIFF ))
+    [ "$need" -le "$window" ] \
+      || { GATE_REASON="diff ~$tokens tokens needs ~$need of context ($OSS_CONTEXT_PER_DIFF x), over the $window codex-oss gets"; return 1; }
+    return 0
+  fi
+  ctx=$(ollama_ctx); [ -n "$ctx" ] || return 0
   [ "$tokens" -le "$ctx" ] \
     || { GATE_REASON="diff ~$tokens tokens exceeds $OLLAMA_REVIEWER_MODEL context of $ctx"; return 1; }
   return 0
@@ -108,7 +128,7 @@ seat_invoke() {
   home="$(dirname "$OUTDIR")/codex-oss-home"
   mkdir -p "$home" || return 1
   set --
-  ctx=$(ollama_ctx "")
+  ctx=$(oss_window "")
   [ -n "$ctx" ] && set -- -c "model_context_window=$ctx" -c "model_auto_compact_token_limit=$(( ctx * 3 / 4 ))"
   CODEX_HOME="$home" codex exec --oss --local-provider ollama -c model_provider=ollama "$@" \
     -m "$OLLAMA_REVIEWER_MODEL" -s read-only --skip-git-repo-check -C "$WORKTREE" \
@@ -131,7 +151,7 @@ codex_compacted() { grep -qx 'context compacted' "$LOG" 2>/dev/null; }
 
 seat_failure() {
   codex_compacted || return 0
-  ctx=$(ollama_ctx "")
+  ctx=$(oss_window "")
   echo "context exhausted${ctx:+ ($ctx tokens)}, codex compacted (see $(basename "$LOG"))"
 }
 
