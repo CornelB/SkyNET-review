@@ -297,6 +297,40 @@ EOF
   ! grep -q 'end oss' "$FAKE_LOG"
 }
 
+# A diff of one new file with $1 added lines.
+diff_of_lines() { # $1=lines $2=diff file
+  { printf 'diff --git a/n.txt b/n.txt\nnew file mode 100644\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,%s @@\n' "$1"
+    i=0; while [ "$i" -lt "$1" ]; do echo "+l$i"; i=$((i + 1)); done; } >"$2"
+}
+
+@test "codex-oss is skipped when the diff has more than 250 changed lines" {
+  fake_codex; fake_ollama_show
+  d=$(prepared_run)
+  diff_of_lines 251 "$d/diff.patch"
+  OLLAMA_REVIEWER_MODEL=m run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"codex-oss|diff has 251 changed lines, over the 250 codex-oss reviews"* ]]
+  [ ! -s "$FAKE_LOG" ]
+  diff_of_lines 250 "$d/diff.patch"
+  OLLAMA_REVIEWER_MODEL=m run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'start oss' "$FAKE_LOG")" -eq 4 ]
+}
+
+@test "codex-oss shares one budget of 1.5 x the cap across its lenses, no retry" {
+  fake_codex; fake_ollama_show
+  d=$(prepared_run)
+  t0=$(date +%s)
+  OLLAMA_REVIEWER_MODEL=m FAKE_MODE=sleep RC_CAP_SECONDS=8 run tribunal run -s codex-oss "$d"
+  [ "$status" -eq 0 ]
+  # Budget 12 s: the first lens gets 12 / 4 = 3 s; the lane ends near 12 s, not 4 x 8 s.
+  grep -q '|codex-oss|timeout|3s cap hit, [0-9]* bytes of report and log$' "$d/reports/simplicity.codex-oss.status"
+  [ "$(cat "$d"/reports/*.codex-oss.status | grep -c '|codex-oss|timeout|')" -eq 4 ]
+  ! grep -q 'after a retry' "$d"/reports/*.codex-oss.status
+  [ ! -e "$d/reports/.retry-codex-oss" ]
+  [ $(( $(date +%s) - t0 )) -lt 24 ]
+}
+
 @test "codex-oss passes no context when none is stated or ollama show fails" {
   fake_codex; fake_ollama_show
   d=$(prepared_run)

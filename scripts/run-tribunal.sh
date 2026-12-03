@@ -44,7 +44,10 @@
 #   All seats start at once except codex-oss, whose four lenses run one at
 #   a time. Cap per process from changed lines: 1200 s up to 6000, 1800 s
 #   beyond. A timeout with nonzero bytes gets one retry at one and a half
-#   times the cap (1800 s, or 2700 s); at most one retry per seat. Each report is validated
+#   times the cap (1800 s, or 2700 s); at most one retry per seat. codex-oss
+#   instead shares one budget of 1.5 x the cap (1800 s) across its four
+#   lenses: each gets the time left divided by the lenses left, no retry.
+#   Each report is validated
 #   (non-empty, verdict on line 1, no rejected-invocation text) before it
 #   counts: status ok, or did-not-report with the reason.
 #
@@ -190,15 +193,16 @@ EOF
 }
 
 # ------------------------------------------------------------------ cells ---
-# One (lens, seat) process, with the one-retry rule. Writes the cell's final
-# status file last, so its presence means the cell is done.
-run_cell() { # $1=seat $2=lens
-  seat=$1 lens=$2
+# One (lens, seat) process capped at $3 seconds; with $4=retry, the one-retry
+# rule applies. Writes the cell's final status file last, so its presence
+# means the cell is done.
+run_cell() { # $1=seat $2=lens $3=cap $4=retry|no-retry
+  seat=$1 lens=$2 cap=$3
   out="$RUN_DIR/reports/$lens.$seat.md" log="$RUN_DIR/reports/$lens.$seat.log"
-  line=$(bash "$SEATS_DIR/$seat.sh" -w "$WORKTREE" -p "$RUN_DIR/prompts/$lens.md" -o "$out" -t "$CAP" 2>>"$log")
-  status=$(printf '%s' "$line" | cut -d'|' -f2) used=$CAP retried=""
+  line=$(bash "$SEATS_DIR/$seat.sh" -w "$WORKTREE" -p "$RUN_DIR/prompts/$lens.md" -o "$out" -t "$cap" 2>>"$log")
+  status=$(printf '%s' "$line" | cut -d'|' -f2) used=$cap retried=""
   detail=$(printf '%s' "$line" | cut -d'|' -f3-)
-  if [ "$status" = timeout ] && [ "${detail:-0}" -gt 0 ] 2>/dev/null \
+  if [ "$4" = retry ] && [ "$status" = timeout ] && [ "${detail:-0}" -gt 0 ] 2>/dev/null \
      && mkdir "$RUN_DIR/reports/.retry-$seat" 2>/dev/null; then
     raised=$((CAP * 3 / 2))
     echo "== retry at ${raised}s after timeout with ${detail} bytes ==" >>"$RUN_DIR/reports/$lens.$seat.retry.log"
@@ -219,11 +223,20 @@ run_cell() { # $1=seat $2=lens
   echo "$lens|$seat|$final" >"$RUN_DIR/reports/$lens.$seat.status"
 }
 
-# codex-oss: one local model, four lenses in sequence.
+# codex-oss: one local model, four lenses in sequence inside one lane budget
+# of 1.5 x CAP (1800 s), so a slow model cannot hold the run for four full
+# caps. Each lens gets the time left shared by the lenses left (at least 1 s);
+# time a lens does not use rolls forward. No retry: it would only take time
+# from the later lenses.
 run_serial() { # $1=seat
+  deadline=$(( $(date +%s) + CAP * 3 / 2 ))
+  n=0; for lens in $RC_LENSES; do n=$((n + 1)); done
   for lens in $RC_LENSES; do
     [ -f "$RUN_DIR/.cancelled" ] && return
-    run_cell "$1" "$lens"
+    share=$(( (deadline - $(date +%s)) / n ))
+    [ "$share" -ge 1 ] || share=1
+    run_cell "$1" "$lens" "$share" no-retry
+    n=$((n - 1))
   done
 }
 
@@ -281,7 +294,7 @@ EOF
       run_serial "$seat" & PIDS="$PIDS $!"
     else
       for lens in $RC_LENSES; do
-        run_cell "$seat" "$lens" & PIDS="$PIDS $!"
+        run_cell "$seat" "$lens" "$CAP" retry & PIDS="$PIDS $!"
       done
     fi
   done

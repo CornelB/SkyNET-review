@@ -3,11 +3,12 @@
 # Contract: lib/seat.sh. Gate: codex AND ollama on PATH AND
 # OLLAMA_REVIEWER_MODEL set AND OLLAMA_SELECTOR (when set) names a server
 # that serves the model AND, when the launcher names the run's diff in
-# RC_DIFF_FILE, the diff fits the model's context. The launcher runs this
-# seat's four lenses one at a time: a local model serves one request well,
-# four badly.
+# RC_DIFF_FILE, the diff has at most OSS_MAX_LINES changed lines and fits the
+# model's context. The launcher runs this seat's four lenses one at a time
+# (a local model serves one request well, four badly) inside one time budget.
 set -u
 SEAT=codex-oss
+OSS_MAX_LINES=250
 
 # The context ollama serves the model with: its num_ctx parameter, else
 # OLLAMA_CONTEXT_LENGTH, else $1 (default 4096, ollama's smallest default);
@@ -78,6 +79,12 @@ seat_gate() {
   [ -n "${OLLAMA_REVIEWER_MODEL:-}" ] || { GATE_REASON="OLLAMA_REVIEWER_MODEL not set"; return 1; }
   ollama_select || return 1
   [ -f "${RC_DIFF_FILE:-}" ] || return 0
+  # Time, not context: past 250 changed lines a local model does not finish
+  # four lenses inside the launcher's 1800 s lane budget (measured: 253 lines
+  # took 330-410 s per lens; 1047 lines gave one report in 77 minutes).
+  lines=$(rc_changed_lines "$RC_DIFF_FILE")
+  [ "$lines" -le "$OSS_MAX_LINES" ] \
+    || { GATE_REASON="diff has $lines changed lines, over the $OSS_MAX_LINES codex-oss reviews"; return 1; }
   ctx=$(ollama_ctx); [ -n "$ctx" ] || return 0
   # About 4 bytes per token.
   tokens=$(( ($(rc_bytes "$RC_DIFF_FILE") + 3) / 4 ))
