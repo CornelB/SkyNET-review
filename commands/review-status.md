@@ -4,7 +4,7 @@ argument-hint: ""
 allowed-tools: ToolSearch, mcp__ccd_session_mgmt__get_usage, Bash(bash */review-board/scripts/run-tribunal.sh discover*)
 ---
 
-Read-only. Change nothing, launch nothing.
+Show reviewer availability without making changes or starting a review.
 
 1. Run:
 

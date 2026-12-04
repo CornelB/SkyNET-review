@@ -150,7 +150,7 @@ rc_runs_root() {
 }
 
 # Index of every run directory ever prepared, newest last. Lets
-# /review-board:result find runs made from other sessions or --run-dir.
+# /review-board:review-result find runs made from other sessions or --run-dir.
 rc_index_file() {
   echo "${XDG_STATE_HOME:-$HOME/.local/state}/review-board/runs.txt"
 }

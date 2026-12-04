@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runs.sh: list, show and cancel review-board runs, for /review-board:result.
+# runs.sh: list and show Review Board runs, and cancel running tribunals.
 #
 # USAGE
 #   runs.sh list

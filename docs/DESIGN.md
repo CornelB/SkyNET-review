@@ -92,9 +92,10 @@ A tribunal is launched as a background process so the session stays usable and a
 
 ## Commands
 
-- `/review-board:review [PR number|PR URL|branch] [--tribunal] [--effort=]`
-- `/review-board:status`: one line per seat, `available (model, sandbox)` or `disabled (reason)`, plus the Claude and codex models that would apply right now. Read-only.
-- `/review-board:result [list | <id> | cancel <id>]`: list runs newest first (id, target, mode, state, seats done/total); print a run's `report.md`, or the seat reports so far while it runs; cancel a running tribunal.
+- `/review-board:review-run [PR number|PR URL|branch] [--tribunal] [--effort=]`
+- `/review-board:review-status`: one line per seat, `available (model, sandbox)` or `disabled (reason)`, plus the Claude and codex models that would apply right now. Read-only.
+- `/review-board:review-result [list | <id>]`: list runs newest first (id, target, mode, state, seats done/total); print a run's `report.md`, or the seat reports so far while it runs.
+- `/review-board:review-cancel <id>`: cancel a running tribunal.
 
 ## Repository rules
 
