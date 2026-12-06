@@ -240,11 +240,12 @@ EOF
   run runs list
   [ "${lines[0]}" = "$id|feature|tribunal|done|4/4|$d" ]
   run runs show "$id"
-  [ "${lines[0]}" = "state|done|4/4" ]
-  [[ "${lines[1]}" == functionality\|codex\|ok\|*\|"$d/reports/functionality.codex.md" ]]
+  [ "${lines[0]}" = "dir|$d" ]
+  [ "${lines[1]}" = "state|done|4/4" ]
+  [[ "${lines[2]}" == functionality\|codex\|ok\|*\|"$d/reports/functionality.codex.md" ]]
   printf 'Verdict: pass\n' >"$d/report.md"
   run runs show "$id"
-  [ "$output" = "report|$d/report.md" ]
+  [ "$output" = "dir|$d"$'\n'"report|$d/report.md" ]
 }
 
 @test "cancel stops a running tribunal and marks it cancelled" {

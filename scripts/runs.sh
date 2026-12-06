@@ -9,6 +9,7 @@
 #     default ~/.local/state/...) plus every run directory under the default
 #     root; missing directories are skipped.
 #   runs.sh show <run-id|run-dir>
+#     First line: dir|<run-dir>.
 #     Finished run with a report: report|<path>.
 #     Otherwise: state|<state>|<done>/<total>, then one line per process so
 #     far: <lens>|<seat>|<status>|<detail>|<report-path>.
@@ -77,6 +78,7 @@ case "${1:-list}" in
   show)
     [ -n "${2:-}" ] || die "usage: runs.sh show <run-id>"
     d=$(resolve "$2") || exit 1
+    echo "dir|$d"
     if [ -f "$d/report.md" ]; then echo "report|$d/report.md"; exit 0; fi
     echo "state|$(progress "$d")"
     for f in "$d"/reports/*.status; do
