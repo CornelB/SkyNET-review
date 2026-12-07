@@ -8,7 +8,7 @@
 RC_LENSES="simplicity functionality security maintainability"
 # Every seat that has a script under scripts/seats/.
 # shellcheck disable=SC2034
-RC_SEATS="codex antigravity grok claude-cli kimi-cli cursor-cli tokenlab codex-oss"
+RC_SEATS="codex antigravity grok claude-cli kimi-cli cursor-cli opencode-tokenlab opencode-openrouter codex-oss"
 
 # Seats the user turned off on this machine: REVIEW_BOARD_DISABLED_SEATS,
 # names separated by commas or whitespace, case-insensitive. A turned-off
@@ -76,6 +76,14 @@ rc_codex_pick() {
   # bash 3.2 applies that IFS while the here-doc expands.
   r=$(rc_codex_rule "$pct")
   echo "${r% *}|${r#* }|$note|$full"
+}
+
+# Text from a CLI or a provider made fit for a seat's one status line and
+# status.json: control characters removed, "|" (the status line separator)
+# turned into "/", the last non-empty line, at most 300 characters.
+rc_reason() {
+  printf '%s\n' "$1" | tr -d '\000-\010\013-\037\177' | tr '|' '/' \
+    | awk 'NF{l=$0} END{print substr(l, 1, 300)}'
 }
 
 # Escape a value for a JSON string body.

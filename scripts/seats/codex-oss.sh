@@ -35,14 +35,6 @@ oss_window() {
   echo "$ctx"
 }
 
-# One line of selector output fit for a status line and status.json: control
-# characters removed, "|" (the status line separator) turned into "/", the
-# last non-empty line, at most 300 characters.
-ollama_reason() {
-  printf '%s\n' "$1" | tr -d '\000-\010\013-\037\177' | tr '|' '/' \
-    | awk 'NF{l=$0} END{print substr(l, 1, 300)}'
-}
-
 # OLLAMA_SELECTOR names the Ollama server for this seat's model. Contract:
 # SkyNET-agents docs/specs/2026-11-20-ollama-selector.md. Unset: nothing runs.
 # A server: exports OLLAMA_HOST and CODEX_OSS_BASE_URL (codex reads only the
@@ -64,7 +56,7 @@ ollama_select() {
   if [ "$sel_rc" -ne 0 ]; then
     # An exit code above 128 can be a plain exit (ssh exits 255): the stderr
     # line wins; only a silent one reads as a signal.
-    GATE_REASON=$(ollama_reason "$sel_stderr")
+    GATE_REASON=$(rc_reason "$sel_stderr")
     [ -n "$GATE_REASON" ] && return 1
     if [ "$sel_rc" -gt 128 ] && sel_sig=$(kill -l "$((sel_rc - 128))" 2>/dev/null); then
       GATE_REASON="selector killed by SIG${sel_sig#SIG}"
@@ -75,12 +67,12 @@ ollama_select() {
   fi
   [ -n "$sel_line" ] || return 0
   printf '%s\n' "$sel_line" | grep -Eq '^(http://)?[A-Za-z0-9._-]+:[0-9]+/?$' \
-    || { GATE_REASON=$(ollama_reason "selector printed $sel_line"); return 1; }
+    || { GATE_REASON=$(rc_reason "selector printed $sel_line"); return 1; }
   sel_line=${sel_line#http://}; sel_line=${sel_line%/}
   RC_OLLAMA_URL="http://$sel_line"
   export OLLAMA_HOST="$RC_OLLAMA_URL" CODEX_OSS_BASE_URL="$RC_OLLAMA_URL/v1"
   ollama show "$OLLAMA_REVIEWER_MODEL" >/dev/null 2>&1 \
-    || { GATE_REASON=$(ollama_reason "$OLLAMA_REVIEWER_MODEL not served by $RC_OLLAMA_URL"); return 1; }
+    || { GATE_REASON=$(rc_reason "$OLLAMA_REVIEWER_MODEL not served by $RC_OLLAMA_URL"); return 1; }
   return 0
 }
 
