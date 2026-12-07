@@ -163,19 +163,22 @@ EOF
   [ "$(head -n 1 "$d/reports/security.grok.md")" = "Verdict: pass" ]
 }
 
-@test "tokenlab: read tools only, no --auto, report is the last message from its verdict on" {
+@test "opencode-tokenlab: read tools only, no --auto, report is the last message from its verdict on" {
   fake_opencode
   d=$(prepared_run)
-  AMD_TOKENLAB_API_KEY=k run tribunal run -s tokenlab "$d"
+  OPENCODE_TOKENLAB_MODEL=DeepSeek-V4-Flash run tribunal run -s opencode-tokenlab "$d"
   [ "$status" -eq 0 ]
   for lens in simplicity functionality security maintainability; do
-    grep -qx "$lens|tokenlab|ok|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" "$d/reports/$lens.tokenlab.status"
+    grep -qx "$lens|opencode-tokenlab|ok|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" "$d/reports/$lens.opencode-tokenlab.status"
   done
-  [ "$(cat "$d/reports/security.tokenlab.md")" = "$(printf 'Verdict: pass\nNot checked: nothing.')" ]
-  grep -q -- '--standalone .*--agent build -m amd-tokenlab/DeepSeek-V4-Flash --format json -- ' "$FAKE_LOG.opencode"
+  [ "$(cat "$d/reports/security.opencode-tokenlab.md")" = "$(printf 'Verdict: pass\nNot checked: nothing.')" ]
+  [ "$(grep -c -- '^run --standalone --archived --agent build -m amd-tokenlab/DeepSeek-V4-Flash --format json -- ' "$FAKE_LOG.opencode")" -eq 4 ]
   ! grep -q -- '--auto' "$FAKE_LOG.opencode"
+  # The model list belongs to discovery, never to a lens.
+  [ "$(wc -l <"$FAKE_LOG.opencode_models_env")" -eq 1 ]
   # The reviewed tree's own opencode config and ~/.claude never load.
   [ "$(sort -u "$FAKE_LOG.opencode_env")" = "project=1 claude=1" ]
+  [ "$(sort -u "$FAKE_LOG.opencode_models_env")" = "project=1 claude=1" ]
   # Every tool denied first, then only the read tools allowed (last rule wins);
   # outside the worktree only the run directory's top files (diff, PR body),
   # not reports/ with the other seats' reports.
@@ -184,36 +187,58 @@ EOF
     = '{"*":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny"},"grep":"allow","glob":"allow","list":"allow","external_directory":{"*":"deny","'"$p"'/*":"allow","'"$p"'/*/*":"deny"}}' ]
 }
 
-@test "tokenlab: a last message without a verdict line stays whole and is rejected" {
-  printf '#!/usr/bin/env bash\necho %s\n' \
+@test "opencode: a last message without a verdict line stays whole and is rejected" {
+  fake_opencode
+  printf '#!/usr/bin/env bash\n[ "$1" = models ] && { echo amd-tokenlab/m; exit 0; }\necho %s\n' \
     "'{\"type\":\"text\",\"part\":{\"messageID\":\"m1\",\"type\":\"text\",\"text\":\"I could not read the diff.\"}}'" >"$FAKEBIN/opencode"
-  chmod +x "$FAKEBIN/opencode"
   d=$(prepared_run)
-  AMD_TOKENLAB_API_KEY=k run tribunal run -s tokenlab "$d"
+  OPENCODE_TOKENLAB_MODEL=m run tribunal run -s opencode-tokenlab "$d"
   [ "$status" -eq 0 ]
-  grep -q '^security|tokenlab|did-not-report|no verdict on line 1' "$d/reports/security.tokenlab.status"
-  [ "$(cat "$d/reports/security.tokenlab.md")" = "I could not read the diff." ]
+  grep -q '^security|opencode-tokenlab|did-not-report|no verdict on line 1' "$d/reports/security.opencode-tokenlab.status"
+  [ "$(cat "$d/reports/security.opencode-tokenlab.md")" = "I could not read the diff." ]
 }
 
-@test "tokenlab: TOKENLAB_MODEL picks the model" {
+@test "opencode-openrouter: the provider prefix is always added, even to OpenRouter's own ids" {
   fake_opencode
   d=$(prepared_run)
-  AMD_TOKENLAB_API_KEY=k TOKENLAB_MODEL=amd-tokenlab/Gemma-4-31B-IT run tribunal run -s tokenlab "$d"
+  OPENCODE_OPENROUTER_MODEL=openrouter/free run tribunal run -s opencode-openrouter "$d"
   [ "$status" -eq 0 ]
-  [ "$(grep -c -- '-m amd-tokenlab/Gemma-4-31B-IT ' "$FAKE_LOG.opencode")" -eq 4 ]
+  grep -q '^security|opencode-openrouter|ok|openrouter/openrouter/free, ' "$d/reports/security.opencode-openrouter.status"
+  [ "$(grep -c -- '-m openrouter/openrouter/free ' "$FAKE_LOG.opencode")" -eq 4 ]
 }
 
-@test "tokenlab: a busy Token Lab fails its lenses with the reason, the other seats finish" {
-  fake_opencode; fake_codex
+@test "opencode: both providers run in one tribunal; a busy one fails its lenses with the reason, the other finishes" {
+  fake_opencode
+  # Token Lab answers 503 after OpenCode's retries; OpenRouter answers.
+  printf '#!/usr/bin/env bash\ncase "$*" in *amd-tokenlab/*) FAKE_OPENCODE=busy ;; esac\nexport FAKE_OPENCODE\nexec "%s" "$@"\n' "$FAKEBIN/opencode.real" >"$FAKEBIN/opencode.wrap"
+  mv "$FAKEBIN/opencode" "$FAKEBIN/opencode.real"; mv "$FAKEBIN/opencode.wrap" "$FAKEBIN/opencode"; chmod +x "$FAKEBIN/opencode"
   d=$(prepared_run)
-  FAKE_OPENCODE=busy AMD_TOKENLAB_API_KEY=k run tribunal run -s codex,tokenlab "$d"
+  OPENCODE_TOKENLAB_MODEL=DeepSeek-V4-Flash OPENCODE_OPENROUTER_MODEL=v/m:free run tribunal run "$d"
   [ "$status" -eq 0 ]
   for lens in simplicity functionality security maintainability; do
-    grep -qx "$lens|tokenlab|did-not-report|Token Lab busy or down, HTTP 503: The model is at capacity. Please try again later." "$d/reports/$lens.tokenlab.status"
-    grep -q "^$lens|codex|ok|" "$d/reports/$lens.codex.status"
+    grep -qx "$lens|opencode-tokenlab|did-not-report|Token Lab busy or down, HTTP 503: The model is at capacity. Please try again later." "$d/reports/$lens.opencode-tokenlab.status"
+    grep -q "^$lens|opencode-openrouter|ok|openrouter/v/m:free, " "$d/reports/$lens.opencode-openrouter.status"
   done
   grep -q '"state":"done"' "$d/status.json"
-  grep -q '"dead":\["tokenlab"\]' "$d/status.json"
+  grep -q '"dead":\["opencode-tokenlab"\]' "$d/status.json"
+}
+
+@test "opencode: failure reasons per error event, cleaned to one status line" {
+  fake_opencode
+  d=$(prepared_run)
+  check() { # $1=FAKE_OPENCODE $2=expected status line tail
+    FAKE_OPENCODE=$1 OPENCODE_OPENROUTER_MODEL=v/m:free run tribunal run -s opencode-openrouter "$d"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$d/reports/security.opencode-openrouter.status")" = "security|opencode-openrouter|$2" ]
+  }
+  check limited "did-not-report|OpenRouter rate limit, HTTP 429: Rate limit exceeded."
+  check bad "did-not-report|HTTP 400: Unknown model."
+  check nostatus "did-not-report|connection refused"
+  check dirty "did-not-report|OpenRouter busy or down, HTTP 502: upstream / failed second line"
+  check silent "did-not-report|exit 1 (see security.opencode-openrouter.log)"
+  check errorzero "did-not-report|OpenRouter busy or down, HTTP 503: Overloaded."
+  grep -q '"state":"done"' "$d/status.json"
+  jq -e . "$d/status.json" >/dev/null
 }
 
 @test "an invalid report is did-not-report and names the dead seat" {

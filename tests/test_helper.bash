@@ -35,20 +35,42 @@ setup_env() {
   unset RC_CLAUDE_MODEL RC_CLAUDE_EFFORT RC_CODEX_MODEL RC_CODEX_EFFORT RC_CODEX_USAGE
   unset FAKE_MODE FAKE_OPENCODE FAKE_CODEX_WEEK FAKE_NUM_CTX FAKE_SHOW_FAIL
   unset OLLAMA_SELECTOR OLLAMA_HOST CODEX_OSS_BASE_URL REVIEW_BOARD_DISABLED_SEATS
-  unset AMD_TOKENLAB_API_KEY TOKENLAB_MODEL OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_PROJECT_DISABLE OPENCODE_DISABLE_CLAUDE_CODE
+  unset OPENCODE_TOKENLAB_MODEL OPENCODE_OPENROUTER_MODEL FAKE_OPENCODE FAKE_OPENCODE_MODELS
+  unset OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_PROJECT_DISABLE OPENCODE_DISABLE_CLAUDE_CODE
 }
 
-# A fake opencode for the tokenlab seat. Logs its argv to $FAKE_LOG.opencode
-# and its OPENCODE_CONFIG_CONTENT to $FAKE_LOG.opencode_config. FAKE_OPENCODE:
-#   ok (default) | busy: the JSON stream opencode prints after it gives up
-#   retrying a 503 "at capacity", exit 1
+# A fake opencode for the OpenCode provider seats.
+# `opencode models`: prints $FAKE_OPENCODE_MODELS (default: one Token Lab and
+#   two OpenRouter models, CRLF line ends as a native Windows build prints
+#   them), or sleeps when FAKE_OPENCODE=hang. Logs its env to
+#   $FAKE_LOG.opencode_models_env.
+# `opencode run`: logs argv to $FAKE_LOG.opencode, OPENCODE_CONFIG_CONTENT to
+#   $FAKE_LOG.opencode_config, the two disable variables to
+#   $FAKE_LOG.opencode_env. FAKE_OPENCODE picks the stream:
+#   ok (default) | busy (503) | limited (429) | bad (400) | nostatus |
+#   dirty (a multi-line message with "|") | silent (exit 1, no error event) |
+#   errorzero (error event, exit 0), each as opencode prints it after it gives
+#   up retrying.
 fake_opencode() {
   cat >"$FAKEBIN/opencode" <<'EOF'
 #!/usr/bin/env bash
+if [ "${1:-}" = models ]; then
+  echo "project=${OPENCODE_CONFIG_PROJECT_DISABLE:-} claude=${OPENCODE_DISABLE_CLAUDE_CODE:-}" >>"$FAKE_LOG.opencode_models_env"
+  [ "${FAKE_OPENCODE:-}" = hang ] && { sleep 30; exit 0; }
+  printf '%s\r\n' ${FAKE_OPENCODE_MODELS:-amd-tokenlab/DeepSeek-V4-Flash openrouter/openrouter/free openrouter/v/m:free}
+  exit 0
+fi
 echo "$*" >>"$FAKE_LOG.opencode"
 printf '%s\n' "${OPENCODE_CONFIG_CONTENT:-}" >>"$FAKE_LOG.opencode_config"
 echo "project=${OPENCODE_CONFIG_PROJECT_DISABLE:-} claude=${OPENCODE_DISABLE_CLAUDE_CODE:-}" >>"$FAKE_LOG.opencode_env"
+err() { printf '{"type":"error","error":%s}\n' "$1"; }
 case "${FAKE_OPENCODE:-ok}" in
+  limited) err '{"type":"provider.rate-limit","message":"Rate limit exceeded.","status":429}'; exit 1 ;;
+  bad) err '{"type":"provider.invalid-request","message":"Unknown model.","status":400}'; exit 1 ;;
+  nostatus) err '{"type":"provider.unknown","message":"connection refused"}'; exit 1 ;;
+  dirty) err '{"type":"provider.internal","message":"upstream | failed\nsecond line","status":502}'; exit 1 ;;
+  silent) exit 1 ;;
+  errorzero) err '{"type":"provider.internal","message":"Overloaded.","status":503}'; exit 0 ;;
   ok) printf '%s\n' \
     '{"type":"step_start","part":{"messageID":"m1","type":"step-start"}}' \
     '{"type":"text","part":{"messageID":"m1","type":"text","text":"I will read the diff."}}' \

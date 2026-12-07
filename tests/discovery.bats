@@ -8,36 +8,52 @@ discover() { "$HOST_BASH" "$SCRIPTS/run-tribunal.sh" discover "$@"; }
 @test "no CLIs: every seat disabled with its reason" {
   run discover
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 8 ]
+  [ "${#lines[@]}" -eq 9 ]
   [[ "${lines[0]}" == "codex|disabled|codex not on PATH" ]]
   [[ "${lines[1]}" == "antigravity|disabled|agy not on PATH" ]]
   [[ "${lines[2]}" == "grok|disabled|grok not on PATH" ]]
   [[ "${lines[3]}" == "claude-cli|disabled|claude not on PATH" ]]
   [[ "${lines[4]}" == "kimi-cli|disabled|kimi not on PATH" ]]
   [[ "${lines[5]}" == "cursor-cli|disabled|cursor-agent not on PATH" ]]
-  [[ "${lines[6]}" == "tokenlab|disabled|opencode not on PATH" ]]
-  [[ "${lines[7]}" == "codex-oss|disabled|codex not on PATH" ]]
+  [[ "${lines[6]}" == "opencode-tokenlab|disabled|opencode not on PATH" ]]
+  [[ "${lines[7]}" == "opencode-openrouter|disabled|opencode not on PATH" ]]
+  [[ "${lines[8]}" == "codex-oss|disabled|codex not on PATH" ]]
 }
 
 @test "each seat is available once its CLI is on PATH" {
   fake_codex; fake_plain agy; fake_plain grok; fake_claude; fake_plain kimi; fake_plain cursor-agent; fake_opencode
-  AMD_TOKENLAB_API_KEY=k run discover
+  OPENCODE_TOKENLAB_MODEL=DeepSeek-V4-Flash OPENCODE_OPENROUTER_MODEL=v/m:free run discover
   [ "$status" -eq 0 ]
-  for s in codex antigravity grok claude-cli kimi-cli cursor-cli tokenlab; do
+  for s in codex antigravity grok claude-cli kimi-cli cursor-cli opencode-tokenlab opencode-openrouter; do
     [[ "$output" == *"$s|available|"* ]]
   done
 }
 
-@test "tokenlab: disabled without the Token Lab key, available with it" {
+@test "opencode seats: on only when the model variable names a model opencode lists" {
   fake_opencode
-  run discover -s tokenlab
-  [ "$output" = "tokenlab|disabled|AMD_TOKENLAB_API_KEY not set" ]
-  AMD_TOKENLAB_API_KEY="" run discover -s tokenlab
-  [ "$output" = "tokenlab|disabled|AMD_TOKENLAB_API_KEY not set" ]
-  AMD_TOKENLAB_API_KEY=k run discover -s tokenlab
-  [ "$output" = "tokenlab|available|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" ]
-  AMD_TOKENLAB_API_KEY=k TOKENLAB_MODEL=amd-tokenlab/Qwen3.8-27B run discover -s tokenlab
-  [ "$output" = "tokenlab|available|amd-tokenlab/Qwen3.8-27B, opencode read tools only" ]
+  run discover -s opencode-tokenlab,opencode-openrouter
+  [ "${lines[0]}" = "opencode-tokenlab|disabled|OPENCODE_TOKENLAB_MODEL not set" ]
+  [ "${lines[1]}" = "opencode-openrouter|disabled|OPENCODE_OPENROUTER_MODEL not set" ]
+  [ ! -e "$FAKE_LOG.opencode_models_env" ]
+  OPENCODE_TOKENLAB_MODEL="" run discover -s opencode-tokenlab
+  [ "$output" = "opencode-tokenlab|disabled|OPENCODE_TOKENLAB_MODEL not set" ]
+  # Not listed: the provider's key does not reach opencode, or the id is wrong.
+  OPENCODE_TOKENLAB_MODEL=Qwen3.8-27B run discover -s opencode-tokenlab
+  [ "$output" = "opencode-tokenlab|disabled|amd-tokenlab/Qwen3.8-27B not listed by opencode (provider key missing or wrong model id)" ]
+  # A model of the other provider never runs in this seat.
+  OPENCODE_OPENROUTER_MODEL=amd-tokenlab/DeepSeek-V4-Flash run discover -s opencode-openrouter
+  [[ "$output" == "opencode-openrouter|disabled|openrouter/amd-tokenlab/DeepSeek-V4-Flash not listed"* ]]
+  OPENCODE_TOKENLAB_MODEL=DeepSeek-V4-Flash OPENCODE_OPENROUTER_MODEL=v/m:free run discover -s opencode-tokenlab,opencode-openrouter
+  [ "${lines[0]}" = "opencode-tokenlab|available|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" ]
+  [ "${lines[1]}" = "opencode-openrouter|available|openrouter/v/m:free, opencode read tools only" ]
+}
+
+@test "opencode seats: a hanging model list is stopped at the cap" {
+  fake_opencode
+  t0=$(date +%s)
+  FAKE_OPENCODE=hang OPENCODE_TOKENLAB_MODEL=DeepSeek-V4-Flash run discover -s opencode-tokenlab
+  [ $(( $(date +%s) - t0 )) -lt 20 ]
+  [ "$output" = "opencode-tokenlab|disabled|opencode models timed out" ]
 }
 
 @test "a seat in REVIEW_BOARD_DISABLED_SEATS is disabled, the others are not" {
