@@ -35,7 +35,7 @@ setup_env() {
   unset RC_CLAUDE_MODEL RC_CLAUDE_EFFORT RC_CODEX_MODEL RC_CODEX_EFFORT RC_CODEX_USAGE
   unset FAKE_MODE FAKE_OPENCODE FAKE_CODEX_WEEK FAKE_NUM_CTX FAKE_SHOW_FAIL
   unset OLLAMA_SELECTOR OLLAMA_HOST CODEX_OSS_BASE_URL REVIEW_BOARD_DISABLED_SEATS
-  unset AMD_TOKENLAB_API_KEY TOKENLAB_MODEL OPENCODE_CONFIG_CONTENT
+  unset AMD_TOKENLAB_API_KEY TOKENLAB_MODEL OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_PROJECT_DISABLE OPENCODE_DISABLE_CLAUDE_CODE
 }
 
 # A fake opencode for the tokenlab seat. Logs its argv to $FAKE_LOG.opencode
@@ -47,6 +47,7 @@ fake_opencode() {
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG.opencode"
 printf '%s\n' "${OPENCODE_CONFIG_CONTENT:-}" >>"$FAKE_LOG.opencode_config"
+echo "project=${OPENCODE_CONFIG_PROJECT_DISABLE:-} claude=${OPENCODE_DISABLE_CLAUDE_CODE:-}" >>"$FAKE_LOG.opencode_env"
 case "${FAKE_OPENCODE:-ok}" in
   ok) printf '%s\n' \
     '{"type":"step_start","part":{"messageID":"m1","type":"step-start"}}' \

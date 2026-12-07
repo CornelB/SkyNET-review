@@ -70,7 +70,12 @@ seat_invoke() {
   # with no verdict line the text stays whole and the launcher rejects it.
   raw=$(seat_stream)
   config=$(tokenlab_config) || return 1
-  OPENCODE_CONFIG_CONTENT=$config opencode run --standalone --archived --agent build \
+  # The reviewed tree is untrusted: without OPENCODE_CONFIG_PROJECT_DISABLE
+  # its own opencode.json and .opencode/ load, and their agent rules outrank
+  # the job config (verified 2026-12-07: a repo opencode.json re-allowed edit).
+  # OPENCODE_DISABLE_CLAUDE_CODE keeps ~/.claude instructions and skills out
+  # of the prompt that leaves the machine.
+  OPENCODE_CONFIG_PROJECT_DISABLE=1 OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_CONFIG_CONTENT=$config opencode run --standalone --archived --agent build \
     -m "${TOKENLAB_MODEL:-$TOKENLAB_DEFAULT_MODEL}" --format json -- "$PROMPT" >"$raw" 2>"$LOG" || return $?
   jq -rnR '[ inputs | fromjson? | select(type == "object" and .type == "text") | .part ]
     | (last.messageID // "") as $m | map(select(.messageID == $m) | .text // empty) | join("")' \

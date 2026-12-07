@@ -174,6 +174,8 @@ EOF
   [ "$(cat "$d/reports/security.tokenlab.md")" = "$(printf 'Verdict: pass\nNot checked: nothing.')" ]
   grep -q -- '--standalone .*--agent build -m amd-tokenlab/DeepSeek-V4-Flash --format json -- ' "$FAKE_LOG.opencode"
   ! grep -q -- '--auto' "$FAKE_LOG.opencode"
+  # The reviewed tree's own opencode config and ~/.claude never load.
+  [ "$(sort -u "$FAKE_LOG.opencode_env")" = "project=1 claude=1" ]
   # Every tool denied first, then only the read tools allowed (last rule wins);
   # outside the worktree only the run directory's top files (diff, PR body),
   # not reports/ with the other seats' reports.
