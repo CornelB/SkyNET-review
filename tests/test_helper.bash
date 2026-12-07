@@ -33,8 +33,35 @@ setup_env() {
   mkdir -p "$HOME" "$CLAUDE_SCRATCHPAD"
   unset OLLAMA_REVIEWER_MODEL OLLAMA_REVIEWER_MAX_SECONDS OLLAMA_REVIEWER_MAX_TOKENS CURSOR_CLI_MODEL KIMI_CLI_MODEL RC_CAP_SECONDS
   unset RC_CLAUDE_MODEL RC_CLAUDE_EFFORT RC_CODEX_MODEL RC_CODEX_EFFORT RC_CODEX_USAGE
-  unset FAKE_MODE FAKE_CODEX_WEEK FAKE_NUM_CTX FAKE_SHOW_FAIL
+  unset FAKE_MODE FAKE_OPENCODE FAKE_CODEX_WEEK FAKE_NUM_CTX FAKE_SHOW_FAIL
   unset OLLAMA_SELECTOR OLLAMA_HOST CODEX_OSS_BASE_URL REVIEW_BOARD_DISABLED_SEATS
+  unset AMD_TOKENLAB_API_KEY TOKENLAB_MODEL OPENCODE_CONFIG_CONTENT
+}
+
+# A fake opencode for the tokenlab seat. Logs its argv to $FAKE_LOG.opencode
+# and its OPENCODE_CONFIG_CONTENT to $FAKE_LOG.opencode_config. FAKE_OPENCODE:
+#   ok (default) | busy: the JSON stream opencode prints after it gives up
+#   retrying a 503 "at capacity", exit 1
+fake_opencode() {
+  cat >"$FAKEBIN/opencode" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_LOG.opencode"
+printf '%s\n' "${OPENCODE_CONFIG_CONTENT:-}" >>"$FAKE_LOG.opencode_config"
+case "${FAKE_OPENCODE:-ok}" in
+  ok) printf '%s\n' \
+    '{"type":"step_start","part":{"messageID":"m1","type":"step-start"}}' \
+    '{"type":"text","part":{"messageID":"m1","type":"text","text":"I will read the diff."}}' \
+    '{"type":"tool_use","part":{"messageID":"m1","type":"tool","tool":"read"}}' \
+    '{"type":"text","part":{"messageID":"m2","type":"text","text":"I have what I need.\n\nVerdict: pass\n"}}' \
+    '{"type":"text","part":{"messageID":"m2","type":"text","text":"Not checked: nothing."}}' \
+    '{"type":"step_finish","part":{"messageID":"m2","type":"step-finish","reason":"stop"}}' ;;
+  busy) printf '%s\n' \
+    '{"type":"retry","attempt":1,"error":{"type":"provider.internal","message":"The model is at capacity. Please try again later.","status":503}}' \
+    '{"type":"error","error":{"type":"provider.internal","message":"The model is at capacity. Please try again later.","status":503}}'
+    exit 1 ;;
+esac
+EOF
+  chmod +x "$FAKEBIN/opencode"
 }
 
 setup() { setup_env; }

@@ -1,7 +1,7 @@
 {
   "name": "review-board",
   "version": "0.8.1",
-  "description": "Review a PR or a branch through four lenses (simplicity, functionality, security, maintainability), with fresh-context local subagents or a tribunal of external AI coding harnesses (codex, antigravity, grok, claude, kimi, cursor, local ollama), and get one verified, deduplicated report.",
+  "description": "Review a PR or a branch through four lenses (simplicity, functionality, security, maintainability), with fresh-context local subagents or a tribunal of external AI coding harnesses (codex, antigravity, grok, claude, kimi, cursor, AMD Token Lab via opencode, local ollama), and get one verified, deduplicated report.",
   "author": {
     "name": "CornelB",
     "url": "https://github.com/CornelB"

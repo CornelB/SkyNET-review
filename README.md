@@ -24,7 +24,7 @@ Findings from two or more sources are `CONFIRMED`. A single-source finding is ve
 
 ## Seats
 
-Harnesses only, each in its own read-only or plan sandbox, with no approval bypass and no passthrough flags. The diff leaves the machine only through a harness you installed.
+Harnesses only, each in its own read-only or plan sandbox (OpenCode has none: a permission set denies every tool but the read tools), with no approval bypass and no passthrough flags. The diff leaves the machine only through a harness you installed.
 
 | Seat | Available when |
 |------|----------------|
@@ -34,6 +34,7 @@ Harnesses only, each in its own read-only or plan sandbox, with no approval bypa
 | `claude-cli` | `claude` on PATH and logged in. Fable medium; Opus xhigh when the weekly Fable usage is above 80% |
 | `kimi-cli` | `kimi` and `jq` on PATH |
 | `cursor-cli` | `cursor-agent` on PATH |
+| `tokenlab` | `opencode` and `jq` on PATH and `AMD_TOKENLAB_API_KEY` set. AMD Token Lab through OpenCode, `amd-tokenlab/DeepSeek-V4-Flash` unless `TOKENLAB_MODEL` names another; read, grep, glob and list only. Token Lab is a shared beta: a busy model (HTTP 5xx) fails the lens as `Token Lab busy or down, HTTP <status>: <message>` after OpenCode's own retries (about 90 s) |
 | `codex-oss` | `codex` and `ollama` on PATH and `OLLAMA_REVIEWER_MODEL` set, `OLLAMA_SELECTOR` (when set) does not refuse, the diff fits the model's context (with `OLLAMA_REVIEWER_MAX_TOKENS` set: 8 times the diff fits that window); its four runs go one at a time |
 
 Wall-clock cap per process: 1200 s up to 6000 changed lines, 1800 s beyond. A timeout that was still producing output gets one retry at one and a half times the cap (1800 s, or 2700 s), once per seat. `codex-oss` follows the same rule, unless `OLLAMA_REVIEWER_MAX_SECONDS` is set: then its four runs share that budget, each getting the time left divided by the runs left, with no retry.
@@ -87,6 +88,8 @@ The same run also opens a `Review` side pane when it starts: the run's line, the
 | `OLLAMA_SELECTOR` | Optional. The absolute path of an executable that names the Ollama server for the `codex-oss` seat: called as `<selector> review <model>` (10 s at most) for discovery and for each lens; prints `host:port` to run there, nothing for the default server, or exits non-zero to skip the seat with its last stderr line as the reason. It must not load, unload or pull models. Shared with skynet delegate (role `coding`); the full contract is in the SkyNET-agents spec `docs/specs/2026-11-20-ollama-selector.md`. |
 | `REVIEW_BOARD_DISABLED_SEATS` | Seats turned off on this machine, separated by commas or spaces (e.g. `grok`). They show as disabled and never run. `codex` and `codex-oss` are separate names. Set it as an environment variable, e.g. in the `env` block of `~/.claude/settings.json` (new sessions only). |
 | `CURSOR_CLI_MODEL`, `KIMI_CLI_MODEL` | Model for those seats; unset uses the CLI's default. |
+| `AMD_TOKENLAB_API_KEY` | Enables the `tokenlab` seat; OpenCode reads the key from it. |
+| `TOKENLAB_MODEL` | Model for the `tokenlab` seat as OpenCode names it, e.g. `amd-tokenlab/Qwen3.8-27B`. Unset: `amd-tokenlab/DeepSeek-V4-Flash`. |
 | `CLAUDE_SCRATCHPAD`, `TMPDIR` | Parent of the default run directory, `<dir>/review-board/review-<target>-<ts>/`. |
 | `XDG_STATE_HOME` | Where the run index lives (`review-board/runs.txt`, default `~/.local/state`). |
 | `RC_CAP_SECONDS` | Pins the per-process cap instead of sizing it from the diff. |

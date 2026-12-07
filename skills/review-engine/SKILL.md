@@ -61,7 +61,7 @@ The `codex` seat runs GPT-6 Astra (`gpt-6-astra`) at effort low, and GPT-6.1 Sol
 
 ## Seats
 
-All seats are harnesses that read the tree in the worktree under their read-only or plan sandbox. No API seats: the diff leaves the machine only through a harness the operator installed.
+All seats are harnesses that read the tree in the worktree under their read-only or plan sandbox (OpenCode has none: its permission set denies every tool but the read tools). No API seats: the diff leaves the machine only through a harness the operator installed; `tokenlab` reaches AMD Token Lab through OpenCode.
 
 | Seat | Gate | Invocation |
 |------|------|------------|
@@ -71,6 +71,7 @@ All seats are harnesses that read the tree in the worktree under their read-only
 | claude-cli | `claude` on PATH and authenticated | `claude -p --permission-mode plan --setting-sources "" --safe-mode --no-session-persistence --tools Read,Grep,Glob`, Claude rule above |
 | kimi-cli | `kimi` and `jq` on PATH | `kimi -p --agent-file scripts/seats/kimi-agent.md` (read tools only) |
 | cursor-cli | `cursor-agent` on PATH | `cursor-agent -p --mode ask --trust` |
+| tokenlab | `opencode` and `jq` on PATH and `AMD_TOKENLAB_API_KEY` set | `opencode run --standalone --archived --agent build --format json -m ${TOKENLAB_MODEL:-amd-tokenlab/DeepSeek-V4-Flash}`; `OPENCODE_CONFIG_CONTENT` denies every tool, then allows read (not `.env`), grep, glob and list; outside the worktree only the run directory's top files (diff, PR body), never `reports/` with the other seats' reports; no `--auto`. Report = text of the last message from its verdict line on. A busy shared model (HTTP 5xx) is retried by OpenCode for about 90 s, then `did-not-report` with `Token Lab busy or down, HTTP <status>: <message>` |
 | codex-oss | `codex` and `ollama` on PATH and `OLLAMA_REVIEWER_MODEL` set and, when `OLLAMA_SELECTOR` is set, its answer is a server that can `ollama show` the model, or empty for the default server (a refusal gates the seat with the selector's reason), and `OLLAMA_REVIEWER_MAX_SECONDS` / `OLLAMA_REVIEWER_MAX_TOKENS`, when set, are positive integers, and the diff (about 4 bytes per token) fits the context ollama serves the model with (`num_ctx`, else `OLLAMA_CONTEXT_LENGTH`, else 4096, at most the trained length); with `OLLAMA_REVIEWER_MAX_TOKENS` set, the window is that context capped at the variable, codex is told it, and 8 times the diff must fit it | `CODEX_HOME=<run_dir>/codex-oss-home codex exec --oss --local-provider ollama -c model_provider=ollama -m $OLLAMA_REVIEWER_MODEL -s read-only`; with a selected server U, `OLLAMA_HOST=U CODEX_OSS_BASE_URL=U/v1`. The first compaction ends the lens: `did-not-report|context exhausted`, no retry |
 
 Seat contract: `<seat>.sh -w <worktree> -p <prompt-file> -o <report-file> -t <seconds>`; report on the file, log beside it; stdout one `seat|status|detail` line: `ok`, `skipped|<reason>`, `timeout|<bytes>`, `did-not-report|<reason>`. `<seat>.sh -c` is discovery only.

@@ -163,6 +163,57 @@ EOF
   [ "$(head -n 1 "$d/reports/security.grok.md")" = "Verdict: pass" ]
 }
 
+@test "tokenlab: read tools only, no --auto, report is the last message from its verdict on" {
+  fake_opencode
+  d=$(prepared_run)
+  AMD_TOKENLAB_API_KEY=k run tribunal run -s tokenlab "$d"
+  [ "$status" -eq 0 ]
+  for lens in simplicity functionality security maintainability; do
+    grep -qx "$lens|tokenlab|ok|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" "$d/reports/$lens.tokenlab.status"
+  done
+  [ "$(cat "$d/reports/security.tokenlab.md")" = "$(printf 'Verdict: pass\nNot checked: nothing.')" ]
+  grep -q -- '--standalone .*--agent build -m amd-tokenlab/DeepSeek-V4-Flash --format json -- ' "$FAKE_LOG.opencode"
+  ! grep -q -- '--auto' "$FAKE_LOG.opencode"
+  # Every tool denied first, then only the read tools allowed (last rule wins);
+  # outside the worktree only the run directory's top files (diff, PR body),
+  # not reports/ with the other seats' reports.
+  p=$(cd "$d" && pwd -P)
+  [ "$(head -n 1 "$FAKE_LOG.opencode_config" | jq -c '.permission')" \
+    = '{"*":"deny","read":{"*":"allow","*.env":"deny","*.env.*":"deny"},"grep":"allow","glob":"allow","list":"allow","external_directory":{"*":"deny","'"$p"'/*":"allow","'"$p"'/*/*":"deny"}}' ]
+}
+
+@test "tokenlab: a last message without a verdict line stays whole and is rejected" {
+  printf '#!/usr/bin/env bash\necho %s\n' \
+    "'{\"type\":\"text\",\"part\":{\"messageID\":\"m1\",\"type\":\"text\",\"text\":\"I could not read the diff.\"}}'" >"$FAKEBIN/opencode"
+  chmod +x "$FAKEBIN/opencode"
+  d=$(prepared_run)
+  AMD_TOKENLAB_API_KEY=k run tribunal run -s tokenlab "$d"
+  [ "$status" -eq 0 ]
+  grep -q '^security|tokenlab|did-not-report|no verdict on line 1' "$d/reports/security.tokenlab.status"
+  [ "$(cat "$d/reports/security.tokenlab.md")" = "I could not read the diff." ]
+}
+
+@test "tokenlab: TOKENLAB_MODEL picks the model" {
+  fake_opencode
+  d=$(prepared_run)
+  AMD_TOKENLAB_API_KEY=k TOKENLAB_MODEL=amd-tokenlab/Gemma-4-31B-IT run tribunal run -s tokenlab "$d"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c -- '-m amd-tokenlab/Gemma-4-31B-IT ' "$FAKE_LOG.opencode")" -eq 4 ]
+}
+
+@test "tokenlab: a busy Token Lab fails its lenses with the reason, the other seats finish" {
+  fake_opencode; fake_codex
+  d=$(prepared_run)
+  FAKE_OPENCODE=busy AMD_TOKENLAB_API_KEY=k run tribunal run -s codex,tokenlab "$d"
+  [ "$status" -eq 0 ]
+  for lens in simplicity functionality security maintainability; do
+    grep -qx "$lens|tokenlab|did-not-report|Token Lab busy or down, HTTP 503: The model is at capacity. Please try again later." "$d/reports/$lens.tokenlab.status"
+    grep -q "^$lens|codex|ok|" "$d/reports/$lens.codex.status"
+  done
+  grep -q '"state":"done"' "$d/status.json"
+  grep -q '"dead":\["tokenlab"\]' "$d/status.json"
+}
+
 @test "an invalid report is did-not-report and names the dead seat" {
   fake_codex
   d=$(prepared_run)

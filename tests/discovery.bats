@@ -8,23 +8,36 @@ discover() { "$HOST_BASH" "$SCRIPTS/run-tribunal.sh" discover "$@"; }
 @test "no CLIs: every seat disabled with its reason" {
   run discover
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 7 ]
+  [ "${#lines[@]}" -eq 8 ]
   [[ "${lines[0]}" == "codex|disabled|codex not on PATH" ]]
   [[ "${lines[1]}" == "antigravity|disabled|agy not on PATH" ]]
   [[ "${lines[2]}" == "grok|disabled|grok not on PATH" ]]
   [[ "${lines[3]}" == "claude-cli|disabled|claude not on PATH" ]]
   [[ "${lines[4]}" == "kimi-cli|disabled|kimi not on PATH" ]]
   [[ "${lines[5]}" == "cursor-cli|disabled|cursor-agent not on PATH" ]]
-  [[ "${lines[6]}" == "codex-oss|disabled|codex not on PATH" ]]
+  [[ "${lines[6]}" == "tokenlab|disabled|opencode not on PATH" ]]
+  [[ "${lines[7]}" == "codex-oss|disabled|codex not on PATH" ]]
 }
 
 @test "each seat is available once its CLI is on PATH" {
-  fake_codex; fake_plain agy; fake_plain grok; fake_claude; fake_plain kimi; fake_plain cursor-agent
-  run discover
+  fake_codex; fake_plain agy; fake_plain grok; fake_claude; fake_plain kimi; fake_plain cursor-agent; fake_opencode
+  AMD_TOKENLAB_API_KEY=k run discover
   [ "$status" -eq 0 ]
-  for s in codex antigravity grok claude-cli kimi-cli cursor-cli; do
+  for s in codex antigravity grok claude-cli kimi-cli cursor-cli tokenlab; do
     [[ "$output" == *"$s|available|"* ]]
   done
+}
+
+@test "tokenlab: disabled without the Token Lab key, available with it" {
+  fake_opencode
+  run discover -s tokenlab
+  [ "$output" = "tokenlab|disabled|AMD_TOKENLAB_API_KEY not set" ]
+  AMD_TOKENLAB_API_KEY="" run discover -s tokenlab
+  [ "$output" = "tokenlab|disabled|AMD_TOKENLAB_API_KEY not set" ]
+  AMD_TOKENLAB_API_KEY=k run discover -s tokenlab
+  [ "$output" = "tokenlab|available|amd-tokenlab/DeepSeek-V4-Flash, opencode read tools only" ]
+  AMD_TOKENLAB_API_KEY=k TOKENLAB_MODEL=amd-tokenlab/Qwen3.8-27B run discover -s tokenlab
+  [ "$output" = "tokenlab|available|amd-tokenlab/Qwen3.8-27B, opencode read tools only" ]
 }
 
 @test "a seat in REVIEW_BOARD_DISABLED_SEATS is disabled, the others are not" {

@@ -8,7 +8,7 @@
 RC_LENSES="simplicity functionality security maintainability"
 # Every seat that has a script under scripts/seats/.
 # shellcheck disable=SC2034
-RC_SEATS="codex antigravity grok claude-cli kimi-cli cursor-cli codex-oss"
+RC_SEATS="codex antigravity grok claude-cli kimi-cli cursor-cli tokenlab codex-oss"
 
 # Seats the user turned off on this machine: REVIEW_BOARD_DISABLED_SEATS,
 # names separated by commas or whitespace, case-insensitive. A turned-off
