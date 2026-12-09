@@ -7,10 +7,10 @@ Resolve the plugin root as two directories above this skill's directory. Read th
 
 | Request | Source instructions |
 | --- | --- |
-| Review a PR or branch, including `--tribunal` and `--effort=` | `commands/review-run.md` and `skills/review-engine/SKILL.md` |
-| Show reviewer availability and models | `commands/review-status.md` |
-| List runs or show results | `commands/review-result.md` |
-| Cancel a running tribunal by ID on request | `commands/review-cancel.md` |
+| Review a PR or branch, including `--tribunal` and `--effort=` | `commands/review.md` and `skills/review-engine/SKILL.md` |
+| Show reviewer availability and models | `commands/status.md` |
+| List runs or show results | `commands/result.md` |
+| Cancel a running tribunal by ID on request | `commands/cancel.md` |
 | Simplicity lens | `agents/simplicity-reviewer.md` |
 | Functionality lens | `agents/functionality-reviewer.md` |
 | Security lens | `agents/security-reviewer.md` |

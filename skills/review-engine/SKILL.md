@@ -1,7 +1,7 @@
 ---
 name: review-engine
 user-invocable: false
-description: Internal engine for /review-board:review-run. Hard constraints, run directory layout, the scripts that build the scope and run the tribunal, the seat contract and the seat setup. Loaded by the review command; not meant to be invoked directly.
+description: Internal engine for /review-board:review. Hard constraints, run directory layout, the scripts that build the scope and run the tribunal, the seat contract and the seat setup. Loaded by the review command; not meant to be invoked directly.
 allowed-tools:
   - Bash(bash */review-board/scripts/prepare-run.sh *)
   - Bash(bash */review-board/scripts/run-tribunal.sh *)
@@ -32,7 +32,7 @@ Four lenses judge one change: simplicity, functionality, security, maintainabili
 | `scripts/prepare-run.sh` | `prepare [target]`: creates the run directory, materializes the scope (PR through `pr-worktree.sh`), writes `diff.patch`, `scope.md`, `prompts/<lens>.md`, `run.json`, `status.json`; prints `run.json`. `cleanup <run-dir>`: removes the PR worktree. |
 | `scripts/pr-worktree.sh` | PR only, called by `prepare-run.sh`: detached worktree pinned to the PR head OID (never `FETCH_HEAD`), wrong-repo guard, explicit merge-base, `gh pr diff` with a `git diff` fallback. |
 | `scripts/run-tribunal.sh` | `discover`, `start`, `run`, `wait`, `cancel`. Discovers seats, builds the 4 x N matrix, runs it detached, validates reports, writes `status.json`. |
-| `scripts/runs.sh` | `list` and `show` for `/review-board:review-result`, `cancel` for `/review-board:review-cancel`. |
+| `scripts/runs.sh` | `list` and `show` for `/review-board:result`, `cancel` for `/review-board:cancel`. |
 | `scripts/seats/<seat>.sh` | One per seat; every CLI flag lives here. |
 
 ## Run directory
@@ -45,7 +45,7 @@ Four lenses judge one change: simplicity, functionality, security, maintainabili
 - `reports/<lens>.<seat>.md`, `.log`, `.status` (tribunal); `reports/<lens>.local.md` (local).
 - `status.json`, `tribunal.log`, `tribunal.pid` while running, and `report.md`.
 
-Every run directory is appended to `$XDG_STATE_HOME/review-board/runs.txt` (default `~/.local/state/...`) so `/review-board:review-result` finds runs from any session.
+Every run directory is appended to `$XDG_STATE_HOME/review-board/runs.txt` (default `~/.local/state/...`) so `/review-board:result` finds runs from any session.
 
 ## Lenses
 

@@ -60,20 +60,20 @@ A tribunal spans turns. For a prompt-free run add once to `~/.claude/settings.js
 ## Use
 
 ```
-/review-board:review-run 123
-/review-board:review-run https://github.com/owner/repo/pull/123 --tribunal
-/review-board:review-run
-/review-board:review-run feature/branch --tribunal
-/review-board:review-run feature/branch --effort=high
-/review-board:review-status
-/review-board:review-result
-/review-board:review-result review-pr-123-20261015-101500
-/review-board:review-cancel review-pr-123-20261015-101500
+/review-board:review 123
+/review-board:review https://github.com/owner/repo/pull/123 --tribunal
+/review-board:review
+/review-board:review feature/branch --tribunal
+/review-board:review feature/branch --effort=high
+/review-board:status
+/review-board:result
+/review-board:result review-pr-123-20261015-101500
+/review-board:cancel review-pr-123-20261015-101500
 ```
 
 Targets: PR number or URL, or a branch. Nothing named: the current branch, that is, the commits on it that the default branch does not have. Uncommitted changes are never in scope. A PR is reviewed in a detached worktree pinned to the PR head OID, with an explicit `<merge-base>..<head>` range, and the worktree is removed at the end.
 
-`/review-board:review-status` lists every seat as available or disabled with the reason, and the Claude and codex models that apply now. `/review-board:review-result` lists runs newest first with their run directories, prints a run's directory and report (or the seat reports so far while a tribunal runs). `/review-board:review-cancel <run-id>` cancels a running tribunal.
+`/review-board:status` lists every seat as available or disabled with the reason, and the Claude and codex models that apply now. `/review-board:result` lists runs newest first with their run directories, prints a run's directory and report (or the seat reports so far while a tribunal runs). `/review-board:cancel <run-id>` cancels a running tribunal.
 
 While a review runs, a `REVIEW` band above the prompt shows how many lens/seat processes finished (`2 of 16`, or `1 of 4` lens subagents in local mode), a line that fills with them, the run's clock and the latest process to end. Under that line it shows one row per seat (`local` in local mode) with the seat's model, its lenses done and its clock; each failed lens shows its reason and, for a tribunal, the last line of its log. When the run ends the band says how many reports came back ok for 20 seconds. The band is a Claude Code mod (`mods/review-band/`, loaded through `hooks/hooks.json`); for a tribunal it reads the run's `status.json` once a second, in local mode it follows the lens subagents from their start to the end of their turn, and it draws nothing when no review is live.
 
@@ -98,7 +98,7 @@ A run directory holds `run.json`, `diff.patch`, `pr-body.md` (PR), `scope.md`, `
 
 ## Layout
 
-- `commands/` - `review-run`, `review-status`, `review-result`, `review-cancel`.
+- `commands/` - `review`, `status`, `result`, `cancel`.
 - `agents/<lens>-reviewer.md` - local lens subagents; each reads its assembled prompt file.
 - `prompts/lenses/` - the four lens prompts.
 - `skills/review-engine/SKILL.md` - hard constraints, run layout, seat contract and setup.
